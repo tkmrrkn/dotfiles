@@ -5,6 +5,8 @@
 - `CLAUDE.md` … 全プロジェクト共通のルール。`[rule-id]` で名指しできる。
 - `skills/` … skill 単位でリンクする。`~/.claude/skills` は claude.ai 同期分（`synced/`）の置き場でもあるため、フォルダごと差し替えない。
 - `statusline-command.sh` … ステータスライン。
+- `mods/` … デスクトップアプリ用の mod（見た目や動きを変えるプラグイン）。フォルダ自体をプラグインの入手先（marketplace `dotfiles-mods`）として登録するので、symlink は張らない。インストール後もこのフォルダから直接読み込まれ、直したら `/reload-plugins` で反映される。
+  - `mods/session-buddies/` … モノクロに青とオレンジを差した落ち着いたテーマ。背景の Claude たちが、ほかのセッションの状態（作業中／返事待ち／待機）と、コンテキストの使用量、返事を待たせている時間を教えてくれる。`/buddies-preview` で最大数並んだ見本を60秒間出せる。
 
 ## settings.json は管理対象外
 
@@ -14,7 +16,14 @@
 
 ## 新しいマシンでの手順
 
-`link.ps1` / `link.sh` を実行したあと、`~/.claude/settings.json` に以下を手で足す。
+`link.ps1` / `link.sh` を実行したあと、mod をインストールする（`settings.json` に登録が書き込まれる）。
+
+```powershell
+claude plugin marketplace add "$HOME\dotfiles\claude\mods"
+claude plugin install session-buddies@dotfiles-mods --scope user
+```
+
+続けて、`~/.claude/settings.json` に以下を手で足す。
 
 ```json
 {

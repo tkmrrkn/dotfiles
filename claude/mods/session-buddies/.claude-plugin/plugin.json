@@ -1,0 +1,6 @@
+{
+  "name": "session-buddies",
+  "version": "0.1.0",
+  "description": "モノクロに青とオレンジを差した落ち着いたテーマ。背景の Claude たちが、ほかのセッションの状態を教えてくれる。",
+  "types": "./types/index.d.ts"
+}
