@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { Activity, SessionRecord, Status, View } from '../types'
 import { problems, theme } from './colors'
 import { buildBand, buildScene, describeView } from './scene'
-import { activityOf, buildView, doneLeft, folderName, holdLeft, idleMinutes, KEY_PREFIX, STALE_MS, toStatus, waitedMinutes } from './sessions'
+import { activityOf, buildView, doneLeft, folderName, holdLeft, idleMinutes, GONE_AFTER, KEY_PREFIX, SLEEPY_AFTER, STALE_MS, toStatus, waitedMinutes } from './sessions'
 
 // 帯に描く一覧。書き換えると帯が描き直される
 const viewAtom = atom({ plugin: 'session-buddies', key: 'view' } as const, { shown: [], extra: 0 } as View)
@@ -14,7 +14,8 @@ const HEARTBEAT_MS = 30 * 1000
 const REFRESH_MS = 5 * 1000
 
 // これより古い記録は保存場所から消す（閉じたまま残った記録の掃除）
-const FORGET_MS = 10 * STALE_MS
+// 古いセッションを開き直したときに、終わった時刻を引き継げるよう長めに残す
+const FORGET_MS = 7 * 24 * 60 * 60 * 1000
 
 // このセッション自身のこと（mod を読み直すと最初からになる）
 const self: {
@@ -27,6 +28,7 @@ const self: {
   lastView: string
   demoUntil: number
   seen: boolean
+  woken: boolean
   activity: Activity
   want: Activity
   lookAt: number
@@ -44,6 +46,7 @@ const self: {
   lastView: '',
   demoUntil: 0,
   seen: false,
+  woken: false,
   activity: 'think',
   want: 'think',
   lookAt: 0,
@@ -60,8 +63,8 @@ const PX_PER_COLUMN = 8
 // 見本を出しておく時間
 const DEMO_MS = 60 * 1000
 
-// 見本のセッション：名前（姿の説明）、状態、今の状態になってからの分数、作業の種類、開いて見たか、質問中か
-type Sample = [string, Status, number, Activity?, boolean?, boolean?]
+// 見本のセッション：名前（姿の説明）、状態、今の状態になってからの分数、作業の種類、開いて見たか、質問中か、起こされたか
+type Sample = [string, Status, number, Activity?, boolean?, boolean?, boolean?]
 
 // 見本は3ページ。1ページに6匹まで並ぶ
 const DEMO_PAGES: { sessions: Sample[]; text: string }[] = [
@@ -91,16 +94,24 @@ const DEMO_PAGES: { sessions: Sample[]; text: string }[] = [
     sessions: [
       ['眠い', 'idle', 20],
       ['眠っている', 'idle', 45, undefined, true],
+      ['起こされた', 'idle', 45, undefined, true, false, true],
       ['消える', 'idle', 200, undefined, true],
     ],
-    text: '15分たって眠い（まだ見ていないので ✓ 付き）、30分たって眠っている。2時間たった「消える」は終わったとみなして出ません',
+    text: '15分たって眠い（まだ見ていないので ✓ 付き）、30分たって眠っている、眠ってから開かれて起こされた。2時間たった「消える」は終わったとみなして出ません',
   },
 ]
 
 function demoView(now: number, page: number): View {
   const records: Record<string, SessionRecord> = {}
 
-  for (const [name, status, minutes, activity, seen, question] of DEMO_PAGES[page]!.sessions) {
+  const woken = new Set<string>()
+
+  for (const [name, status, minutes, activity, seen, question, isWoken] of DEMO_PAGES[page]!.sessions) {
+    if (isWoken === true) {
+      woken.add(name)
+    }
+
+
     records[`demo-${name}`] = {
       name,
       status,
@@ -113,7 +124,10 @@ function demoView(now: number, page: number): View {
     }
   }
 
-  return withSelf(buildView(records, self.id, now), now)
+  const view = buildView(records, self.id, now)
+  const shown = view.shown.map(peer => (woken.has(peer.name) ? { ...peer, woken: true } : peer))
+
+  return withSelf({ ...view, shown }, now)
 }
 
 // このセッション自身は、保存場所を通さず手元の最新の状態で描く
@@ -131,8 +145,9 @@ function withSelf(view: View, now: number): View {
   const idle = idleFor === undefined ? {} : { idle: idleFor }
   const activity = self.status === 'working' ? { activity: self.activity } : {}
   const question = self.status === 'waiting' && self.asking ? { question: true } : {}
+  const woken = self.status === 'idle' && self.woken ? { woken: true } : {}
 
-  return { ...view, self: { id: self.id, name: self.name, status: self.status, ...context, ...waited, ...seen, ...idle, ...activity, ...question } }
+  return { ...view, self: { id: self.id, name: self.name, status: self.status, ...context, ...waited, ...seen, ...idle, ...activity, ...question, ...woken } }
 }
 
 function isRecord(value: unknown): value is SessionRecord {
@@ -147,6 +162,26 @@ function isRecord(value: unknown): value is SessionRecord {
     typeof record.seenAt === 'number' &&
     (record.status === 'waiting' || record.status === 'working' || record.status === 'idle')
   )
+}
+
+// このセッションの最後のメッセージの時刻（ミリ秒）。時刻の入ったメッセージがなければ undefined
+async function lastMessageAt($: EngineInterface): Promise<number | undefined> {
+  const messages: unknown = await $.session.messages({ last: 20 })
+
+  if (!Array.isArray(messages)) {
+    return undefined
+  }
+
+  for (const message of [...messages].reverse()) {
+    const stamp: unknown = typeof message === 'object' && message !== null ? (message as { timestamp?: unknown }).timestamp : undefined
+    const at = typeof stamp === 'string' ? Date.parse(stamp) : typeof stamp === 'number' ? stamp : Number.NaN
+
+    if (Number.isFinite(at)) {
+      return at
+    }
+  }
+
+  return undefined
 }
 
 // 自分の状態を共通の保存場所に書く。書けなくても次の機会に書き直すので、失敗は無視する
@@ -194,6 +229,7 @@ async function showLook($: EngineInterface, status: Status, activity: Activity):
   if (status !== self.status) {
     self.since = now
     self.seen = false
+    self.woken = false
   }
 
   self.status = status
@@ -273,12 +309,34 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     self.id = await $.session.id()
     self.name = folderName(e.cwd)
-    self.since = await $.clock.now()
+    const now = await $.clock.now()
+    self.since = now
     const state = (await $.session.info()).state
 
     if (state !== undefined) {
       self.actual = toStatus(state.status)
       self.status = self.actual
+    }
+
+    // 前に開いていたセッションを開き直したときは、終わった時刻を引き継ぐ。開いただけでは
+    // 「今終わった」ことにせず、何もせずに閉じればほかの帯からはすぐ消える。
+    // 眠くなってから開いたなら、何かするまで起こされた姿でいる
+    const before: unknown = await $.store.get(`${KEY_PREFIX}${self.id}`).catch(() => undefined)
+
+    if (self.status === 'idle' && isRecord(before) && before.status === 'idle' && typeof before.since === 'number') {
+      self.since = before.since
+      self.seen = before.seen === true
+      // 記録が新しければ、開いたままの mod を読み直しただけなので起こさない
+      const wasOpen = now - before.seenAt <= STALE_MS
+      self.woken = !wasOpen && (idleMinutes('idle', before.since, now) ?? 0) >= SLEEPY_AFTER
+      self.seen ||= self.woken
+    } else if (self.status === 'idle' && !isRecord(before) && (await $.session.turns().catch(() => 0)) > 0) {
+      // 記録が残っていないのに会話があるのは、記録を作る前からある古いセッション。
+      // 最後のメッセージの時刻を終わった時刻とし、わからなければ帯から消えるほど前に終わったことにする
+      const last = await lastMessageAt($).catch(() => undefined)
+      self.since = last ?? now - GONE_AFTER * 60000
+      self.woken = (idleMinutes('idle', self.since, now) ?? 0) >= SLEEPY_AFTER
+      self.seen = true
     }
 
     // 作っている間だけ：アプリが塗ってくれない配色なら知らせる

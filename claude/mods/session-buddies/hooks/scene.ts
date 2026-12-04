@@ -31,6 +31,7 @@ const STYLE = `
 .tool{fill:#686c72}
 .lens{fill:none;stroke:#686c72;stroke-width:3}
 .handle{fill:#686c72}
+.startled{fill:#9a9da2}
 @media (prefers-color-scheme: dark){
 .bg{fill:#141516}
 .name{fill:#9a9da2}
@@ -55,6 +56,7 @@ const STYLE = `
 .tool{fill:#9a9da2}
 .lens{stroke:#9a9da2}
 .handle{fill:#9a9da2}
+.startled{fill:#6f7277}
 }
 .breathe{animation:breathe 4.5s ease-in-out infinite}
 .bob{animation:bob 2.6s ease-in-out infinite}
@@ -77,6 +79,7 @@ const STYLE = `
 .tick{animation:tick 4s steps(1) infinite}
 .armsDown{animation:armsDown 0.9s steps(1) infinite}
 .armsUp{animation:armsUp 0.9s steps(1) infinite}
+.startle{animation:startle 4s ease-out infinite}
 @keyframes breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(2px)}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
 @keyframes wave{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(14deg)}}
@@ -96,6 +99,7 @@ const STYLE = `
 @keyframes cursor{0%{opacity:1}50%{opacity:0}}
 @keyframes line{0%{opacity:0}30%,100%{opacity:1}}
 @keyframes tick{0%{opacity:0}25%,100%{opacity:1}}
+@keyframes startle{0%,12%,100%{transform:translate(0,0)}2%{transform:translate(-2px,-4px)}4%{transform:translate(2px,-4px)}6%{transform:translate(-2px,-2px)}8%{transform:translate(1px,0)}}
 @keyframes drift{0%{transform:translate(0,0);opacity:0}30%{opacity:1}100%{transform:translate(6px,-14px);opacity:0}}
 `
 
@@ -378,6 +382,22 @@ function sleepy(offset: number): string {
   ].join('')
 }
 
+// 起こされた：眠くなってから開かれたので、目を丸くして手を広げ、ときどきびくっとする。頭の上に驚きの線
+function woken(offset: number): string {
+  return [
+    `<g class="startle" ${delay(offset)}>`,
+    body(),
+    '<rect class="eye" x="20" y="6" width="10" height="14"/>',
+    '<rect class="eye" x="50" y="6" width="10" height="14"/>',
+    '<rect class="body" x="0" y="10" width="10" height="10"/>',
+    '<rect class="body" x="70" y="10" width="10" height="10"/>',
+    '</g>',
+    '<rect class="startled" x="38" y="-16" width="4" height="10"/>',
+    '<rect class="startled" x="20" y="-12" width="4" height="8" transform="rotate(-30 22 -8)"/>',
+    '<rect class="startled" x="56" y="-12" width="4" height="8" transform="rotate(30 58 -8)"/>',
+  ].join('')
+}
+
 // 開いて見ていない完了のセッションは、眠いときや眠っているあいだも左に「✓」を出しておく
 function unseenMark(): string {
   return icon('check', 'check')
@@ -429,7 +449,7 @@ function rest(offset: number): string {
   ].join('')
 }
 
-function character(status: Status, offset: number, waited?: number, isPlaceholder = false, seen = false, idleFor = 0, activity?: Activity, question = false): string {
+function character(status: Status, offset: number, waited?: number, isPlaceholder = false, seen = false, idleFor = 0, activity?: Activity, question = false, isWoken = false): string {
   if (status === 'waiting') {
     return waiting(offset, waited, question)
   }
@@ -441,6 +461,11 @@ function character(status: Status, offset: number, waited?: number, isPlaceholde
   // ほかにだれもいないときの名前なしの1匹だけは眠らせる
   if (isPlaceholder) {
     return idle(offset)
+  }
+
+  // 眠くなってから開かれたら、何かするまで起こされた姿でいる
+  if (isWoken) {
+    return woken(offset)
   }
 
   // 処理が終わってから動きがないと、眠くなり、さらにたつと眠る
@@ -483,7 +508,7 @@ function slot(peer: Peer | null, x: number, y: number, offset: number, status: S
         ? `<text class="name here" x="40" y="85">${label}</text>${contextBar(peer.context)}<text class="name" x="40" y="115">このセッション</text>`
         : `<text class="name" x="40" y="85">${label}</text>${contextBar(peer.context)}`
 
-  return `<g transform="translate(${x},${y})">${character(status, offset, peer?.waited, peer === null, peer?.seen === true, peer?.idle ?? 0, peer?.activity, peer?.question === true)}${name}</g>`
+  return `<g transform="translate(${x},${y})">${character(status, offset, peer?.waited, peer === null, peer?.seen === true, peer?.idle ?? 0, peer?.activity, peer?.question === true, peer?.woken === true)}${name}</g>`
 }
 
 // 帯に描く Clawd の倍率（背景に描いていたときの大きさが 1）。数が増えても大きさは変えない

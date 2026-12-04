@@ -296,3 +296,10 @@ test('見ている最中に終わっても、「✓」の姿を最低限の時�
   // 終わってから時間がたってから開いたなら、すぐ戻す
   expect(doneLeft(NOW, NOW + DONE_HOLD_MS + 60000)).toBe(0)
 })
+
+test('眠くなってから開かれた Clawd は、眠らずに起こされた姿になる', async () => {
+  const woken = bandSvg({ shown: [{ id: 'a', name: 'api', status: 'idle', idle: SLEEP_AFTER, seen: true, woken: true }], extra: 0 })
+
+  expect(woken.includes('class="startle"')).toBe(true)
+  expect(woken.includes('class="z drift"')).toBe(false)
+})

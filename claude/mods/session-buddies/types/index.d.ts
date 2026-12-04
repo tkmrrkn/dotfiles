@@ -14,7 +14,8 @@ export type SessionRecord = { name: string; status: Status; seenAt: number; cont
 // seen は、処理が終わったあとに開いて見たか（完了のときだけ）
 // idle は、処理が終わってからの分数（完了のときだけ）
 // activity は作業中に何をしているか（作業中のときだけ）、question は質問への答えを待っているか（返事待ちのときだけ）
-export type Peer = { id: string; name: string; status: Status; context?: number; waited?: number; seen?: boolean; idle?: number; activity?: Activity; question?: boolean }
+// woken は、眠くなってから開いたので起こされたところか（このセッション自身と見本のときだけ）
+export type Peer = { id: string; name: string; status: Status; context?: number; waited?: number; seen?: boolean; idle?: number; activity?: Activity; question?: boolean; woken?: boolean }
 
 // 帯に描くもの：並べるほかのセッション、あふれた数、このセッション自身（古い版が保存した値には無い）
 export type View = { shown: Peer[]; extra: number; self?: Peer }
