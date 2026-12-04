@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { Activity, SessionRecord, Status, View } from '../types'
 import { problems, theme } from './colors'
 import { buildBand, buildScene, describeView } from './scene'
-import { activityOf, buildView, folderName, holdLeft, idleMinutes, KEY_PREFIX, STALE_MS, toStatus, waitedMinutes } from './sessions'
+import { activityOf, buildView, doneLeft, folderName, holdLeft, idleMinutes, KEY_PREFIX, STALE_MS, toStatus, waitedMinutes } from './sessions'
 
 // 帯に描く一覧。書き換えると帯が描き直される
 const viewAtom = atom({ plugin: 'session-buddies', key: 'view' } as const, { shown: [], extra: 0 } as View)
@@ -20,6 +20,7 @@ const FORGET_MS = 10 * STALE_MS
 const self: {
   id: string
   name: string
+  actual: Status
   status: Status
   context: number | undefined
   since: number
@@ -27,14 +28,16 @@ const self: {
   demoUntil: number
   seen: boolean
   activity: Activity
-  activityAt: number
-  pending: Activity | undefined
+  want: Activity
+  lookAt: number
   timer: Timer | undefined
+  seenTimer: Timer | undefined
   running: number
   asking: boolean
 } = {
   id: '',
   name: '',
+  actual: 'idle',
   status: 'idle',
   context: undefined,
   since: 0,
@@ -42,9 +45,10 @@ const self: {
   demoUntil: 0,
   seen: false,
   activity: 'think',
-  activityAt: 0,
-  pending: undefined,
+  want: 'think',
+  lookAt: 0,
   timer: undefined,
+  seenTimer: undefined,
   running: 0,
   asking: false,
 }
@@ -164,61 +168,71 @@ async function publish($: EngineInterface): Promise<void> {
   await $.store.set(`${KEY_PREFIX}${self.id}`, record).catch(() => undefined)
 }
 
-// 自分の状態を読み直し、変わっていたらすぐ書く（状態変化のイベントがない版のアプリでも動くように）
+// 自分の状態を読み直す（状態変化のイベントがない版のアプリでも動くように）。
+// 本当の状態（actual）が変わったら姿の切り替えを頼み、コンテキストが変わったらすぐ書く
 async function checkSelf($: EngineInterface): Promise<void> {
   const state = (await $.session.info()).state
   const percent = (await $.session.usage()).context.percent
   const context = percent === undefined || percent === null ? undefined : Math.round(percent)
-  const status = state === undefined ? self.status : toStatus(state.status)
+  const status = state === undefined ? self.actual : toStatus(state.status)
 
-  if (status !== self.status || context !== self.context) {
-    if (status !== self.status) {
-      self.since = await $.clock.now()
-      self.seen = false
-    }
+  if (status !== self.actual) {
+    self.actual = status
+    await requestLook($)
+  }
 
-    self.status = status
+  if (context !== self.context) {
     self.context = context
     await publish($)
   }
 }
 
-// 作業の種類を切り替えて、保存場所に書き、帯を描き直す
-async function showActivity($: EngineInterface, activity: Activity): Promise<void> {
+// 姿を切り替えて、保存場所に書き、帯を描き直す。status と since は「見せている」状態のもの
+async function showLook($: EngineInterface, status: Status, activity: Activity): Promise<void> {
+  const now = await $.clock.now()
+
+  if (status !== self.status) {
+    self.since = now
+    self.seen = false
+  }
+
+  self.status = status
   self.activity = activity
-  self.activityAt = await $.clock.now()
+  self.lookAt = now
   self.lastView = ''
   await publish($)
   await refresh($).catch(() => undefined)
 }
 
-// 作業の種類が変わったとき。今の姿を出してから POSE_HOLD_MS たっていなければ待たせ、
-// 時間がきたら、そのときいちばん新しい種類に切り替える（途中の一瞬の切り替えは出さない）
-async function setActivity($: EngineInterface, activity: Activity): Promise<void> {
-  self.pending = activity === self.activity ? undefined : activity
+// 本当の状態や作業の種類が変わったとき。今の姿を出してから POSE_HOLD_MS たっていなければ待たせ、
+// 時間がきたら、そのときいちばん新しい状態と種類に切り替える（途中の一瞬の切り替えは出さない）
+async function requestLook($: EngineInterface): Promise<void> {
+  const status = self.actual
+  const activity = self.want
+  const isSame = status === self.status && (status !== 'working' || activity === self.activity)
 
-  if (self.pending === undefined || self.timer !== undefined) {
+  if (isSame || self.timer !== undefined) {
     return
   }
 
-  const wait = holdLeft(self.activityAt, await $.clock.now())
+  const wait = holdLeft(self.lookAt, await $.clock.now())
 
   if (wait > 0) {
     self.timer = $.clock.after(wait, () => {
       self.timer = undefined
-      const next = self.pending
-      self.pending = undefined
-
-      if (next !== undefined && next !== self.activity) {
-        void showActivity($, next).catch(() => undefined)
-      }
+      void requestLook($).catch(() => undefined)
     })
 
     return
   }
 
-  self.pending = undefined
-  await showActivity($, activity)
+  await showLook($, status, activity)
+}
+
+// 作業の種類が変わったとき
+async function setActivity($: EngineInterface, activity: Activity): Promise<void> {
+  self.want = activity
+  await requestLook($)
 }
 
 // ほかのセッションの記録を読んで、帯の一覧を更新する
@@ -263,7 +277,8 @@ export const register: Register = on => {
     const state = (await $.session.info()).state
 
     if (state !== undefined) {
-      self.status = toStatus(state.status)
+      self.actual = toStatus(state.status)
+      self.status = self.actual
     }
 
     // 作っている間だけ：アプリが塗ってくれない配色なら知らせる
@@ -372,11 +387,23 @@ export const register: Register = on => {
 
     await checkSelf($).catch(() => undefined)
 
-    if (self.status === 'idle' && !self.seen) {
-      self.seen = true
-      self.lastView = ''
-      await publish($)
-      await refresh($).catch(() => undefined)
+    if (self.status === 'idle' && !self.seen && self.seenTimer === undefined) {
+      // 終わってすぐなら、「✓」の姿を DONE_HOLD_MS は見せてから普段の表情に戻す。
+      // そのあいだに次の作業が始まったら（終わった時刻が変わったら）戻さない
+      const since = self.since
+      const wait = doneLeft(since, await $.clock.now())
+
+      self.seenTimer = $.clock.after(wait, () => {
+        self.seenTimer = undefined
+
+        if (self.status === 'idle' && !self.seen && self.since === since) {
+          self.seen = true
+          self.lastView = ''
+          void publish($)
+            .then(() => refresh($))
+            .catch(() => undefined)
+        }
+      })
     }
 
     return next(e)

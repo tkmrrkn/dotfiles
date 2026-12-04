@@ -34,9 +34,18 @@ export function folderName(cwd: string): string {
 }
 
 
-// 作業中の姿を、切り替えてから最低限出しておく時間（ミリ秒）。tool が続けざまに
-// 呼ばれても一瞬で姿が変わらないように、それまでに来た切り替えは待たせて、最後のものだけを出す
-export const POSE_HOLD_MS = 4000
+// Clawd の姿（作業中・返事待ち・完了と、作業の種類）を、切り替えてから最低限出しておく時間（ミリ秒）。
+// 一瞬で姿が変わらないように、それまでに来た切り替えは待たせて、時間がきたら最後のものだけを出す
+export const POSE_HOLD_MS = 3000
+
+// 処理が終わったときの「✓」の姿を、開いて見ていても最低限出しておく時間（ミリ秒）。開くまではずっと出しておく。
+// 見ている最中に終わっても、一瞬で普段の表情に戻らないようにする
+export const DONE_HOLD_MS = 3000
+
+// 処理が終わった時刻 since から、見たことにして普段の表情へ戻せるまであと何ミリ秒か
+export function doneLeft(since: number, now: number): number {
+  return Math.max(0, since + DONE_HOLD_MS - now)
+}
 
 // 今の姿を shownAt に出し始めたとき、次の姿に切り替えられるまであと何ミリ秒か
 export function holdLeft(shownAt: number, now: number): number {

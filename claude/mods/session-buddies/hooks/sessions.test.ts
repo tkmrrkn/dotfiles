@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Activity, SessionRecord, View } from '../types'
 import { BAND_SCALE, bandLayouts, buildBand, buildScene, formatWaited } from './scene'
-import { activityOf, buildView, folderName, GONE_AFTER, holdLeft, POSE_HOLD_MS, SLEEP_AFTER, SLEEPY_AFTER, STALE_MS, toStatus } from './sessions'
+import { activityOf, buildView, DONE_HOLD_MS, doneLeft, folderName, GONE_AFTER, holdLeft, POSE_HOLD_MS, SLEEP_AFTER, SLEEPY_AFTER, STALE_MS, toStatus } from './sessions'
 
 const NOW = 1_000_000_000
 
@@ -288,4 +288,11 @@ test('作業中の姿は、切り替えてから最低限の時間は出した�
   expect(holdLeft(NOW, NOW)).toBe(POSE_HOLD_MS)
   expect(holdLeft(NOW, NOW + 1000)).toBe(POSE_HOLD_MS - 1000)
   expect(holdLeft(NOW, NOW + POSE_HOLD_MS + 1)).toBe(0)
+})
+
+test('見ている最中に終わっても、「✓」の姿を最低限の時間は見せてから普段の表情に戻す', async () => {
+  expect(doneLeft(NOW, NOW)).toBe(DONE_HOLD_MS)
+  expect(doneLeft(NOW, NOW + 2000)).toBe(DONE_HOLD_MS - 2000)
+  // 終わってから時間がたってから開いたなら、すぐ戻す
+  expect(doneLeft(NOW, NOW + DONE_HOLD_MS + 60000)).toBe(0)
 })
