@@ -1,10 +1,10 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Activity, SessionRecord, Status, View } from '../types'
 import { problems, theme } from './colors'
 import { buildBand, buildScene, describeView } from './scene'
-import { activityOf, buildView, folderName, idleMinutes, KEY_PREFIX, STALE_MS, toStatus, waitedMinutes } from './sessions'
+import { activityOf, buildView, folderName, holdLeft, idleMinutes, KEY_PREFIX, STALE_MS, toStatus, waitedMinutes } from './sessions'
 
 // 帯に描く一覧。書き換えると帯が描き直される
 const viewAtom = atom({ plugin: 'session-buddies', key: 'view' } as const, { shown: [], extra: 0 } as View)
@@ -27,6 +27,9 @@ const self: {
   demoUntil: number
   seen: boolean
   activity: Activity
+  activityAt: number
+  pending: Activity | undefined
+  timer: Timer | undefined
   running: number
   asking: boolean
 } = {
@@ -39,6 +42,9 @@ const self: {
   demoUntil: 0,
   seen: false,
   activity: 'think',
+  activityAt: 0,
+  pending: undefined,
+  timer: undefined,
   running: 0,
   asking: false,
 }
@@ -177,16 +183,42 @@ async function checkSelf($: EngineInterface): Promise<void> {
   }
 }
 
-// 作業の種類が変わったら、すぐ保存場所に書いて帯を描き直す
-async function setActivity($: EngineInterface, activity: Activity): Promise<void> {
-  if (activity === self.activity) {
-    return
-  }
-
+// 作業の種類を切り替えて、保存場所に書き、帯を描き直す
+async function showActivity($: EngineInterface, activity: Activity): Promise<void> {
   self.activity = activity
+  self.activityAt = await $.clock.now()
   self.lastView = ''
   await publish($)
   await refresh($).catch(() => undefined)
+}
+
+// 作業の種類が変わったとき。今の姿を出してから POSE_HOLD_MS たっていなければ待たせ、
+// 時間がきたら、そのときいちばん新しい種類に切り替える（途中の一瞬の切り替えは出さない）
+async function setActivity($: EngineInterface, activity: Activity): Promise<void> {
+  self.pending = activity === self.activity ? undefined : activity
+
+  if (self.pending === undefined || self.timer !== undefined) {
+    return
+  }
+
+  const wait = holdLeft(self.activityAt, await $.clock.now())
+
+  if (wait > 0) {
+    self.timer = $.clock.after(wait, () => {
+      self.timer = undefined
+      const next = self.pending
+      self.pending = undefined
+
+      if (next !== undefined && next !== self.activity) {
+        void showActivity($, next).catch(() => undefined)
+      }
+    })
+
+    return
+  }
+
+  self.pending = undefined
+  await showActivity($, activity)
 }
 
 // ほかのセッションの記録を読んで、帯の一覧を更新する

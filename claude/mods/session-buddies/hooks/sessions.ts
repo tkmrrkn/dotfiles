@@ -34,6 +34,15 @@ export function folderName(cwd: string): string {
 }
 
 
+// 作業中の姿を、切り替えてから最低限出しておく時間（ミリ秒）。tool が続けざまに
+// 呼ばれても一瞬で姿が変わらないように、それまでに来た切り替えは待たせて、最後のものだけを出す
+export const POSE_HOLD_MS = 4000
+
+// 今の姿を shownAt に出し始めたとき、次の姿に切り替えられるまであと何ミリ秒か
+export function holdLeft(shownAt: number, now: number): number {
+  return Math.max(0, shownAt + POSE_HOLD_MS - now)
+}
+
 // テストを走らせるコマンドと、ビルドするコマンドとみなす言葉
 const TEST_COMMAND = /\b(test|tests|pytest|jest|vitest|mocha|rspec|phpunit|ctest)\b/i
 const BUILD_COMMAND = /\b(build|make|cmake|compile|tsc|webpack|rollup|esbuild|msbuild|gradle|mvn)\b/i

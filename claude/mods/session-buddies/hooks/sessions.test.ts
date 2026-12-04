@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Activity, SessionRecord, View } from '../types'
 import { BAND_SCALE, bandLayouts, buildBand, buildScene, formatWaited } from './scene'
-import { activityOf, buildView, folderName, GONE_AFTER, SLEEP_AFTER, SLEEPY_AFTER, STALE_MS, toStatus } from './sessions'
+import { activityOf, buildView, folderName, GONE_AFTER, holdLeft, POSE_HOLD_MS, SLEEP_AFTER, SLEEPY_AFTER, STALE_MS, toStatus } from './sessions'
 
 const NOW = 1_000_000_000
 
@@ -282,4 +282,10 @@ test('「質問中」は返事待ちの記録からだけ引き継がれる', as
 
   expect(view.shown.find(peer => peer.id === 'a')?.question).toBe(true)
   expect(view.shown.find(peer => peer.id === 'b')?.question).toBe(undefined)
+})
+
+test('作業中の姿は、切り替えてから最低限の時間は出したままにする', async () => {
+  expect(holdLeft(NOW, NOW)).toBe(POSE_HOLD_MS)
+  expect(holdLeft(NOW, NOW + 1000)).toBe(POSE_HOLD_MS - 1000)
+  expect(holdLeft(NOW, NOW + POSE_HOLD_MS + 1)).toBe(0)
 })
