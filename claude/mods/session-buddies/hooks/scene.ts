@@ -1,14 +1,8 @@
-import type { Peer, Status, View } from '../types'
+import type { Activity, Peer, Status, View } from '../types'
+import { SLEEP_AFTER, SLEEPY_AFTER } from './sessions'
 
 // 名前を何文字で切るか
 const NAME_MAX = 12
-
-// キャラクター1匹分の縦の幅（背景の座標で）
-const ROW = 125
-
-// 縦の列の左端（右端から少し内側）と、いちばん上のキャラクターの頭の高さ（ヘッダーに隠れない高さ）
-const COLUMN_X = 1380
-const TOP = 110
 
 // 色はテーマに合わせる：地はモノクロ、キャラクターは落ち着いたオレンジ、「！」はテーマの警告色
 const STYLE = `
@@ -18,15 +12,25 @@ const STYLE = `
 .here{font-weight:700;fill:#3a6ea5}
 .body{fill:#c9774f}
 .eye{fill:#1d1f22}
-.kbd{fill:#a9acb1}
-.key{fill:#d4d6d9}
-.mark{font:700 28px sans-serif;fill:#d9822b;text-anchor:middle}
+.mark{fill:#d9822b}
 .z{font:600 15px sans-serif;fill:#9a9da2}
 .track{fill:#d4d6d9}
 .fill{fill:#3a6ea5}
 .hot{fill:#d9822b}
 .pct{font:500 11px sans-serif;fill:#686c72}
 .wait{font:600 12px sans-serif;fill:#d9822b;text-anchor:middle}
+.check{fill:#3a6ea5}
+.screen{fill:#3a3c40}
+.prompt{fill:#d4d6d9}
+.paper{fill:#f7f8f9}
+.ink{fill:#a9acb1}
+.bubble{fill:#d4d6d9}
+.kbd{fill:#a9acb1}
+.key{fill:#d4d6d9}
+.block{fill:#8a9bb0}
+.tool{fill:#686c72}
+.lens{fill:none;stroke:#686c72;stroke-width:3}
+.handle{fill:#686c72}
 @media (prefers-color-scheme: dark){
 .bg{fill:#141516}
 .name{fill:#9a9da2}
@@ -34,29 +38,79 @@ const STYLE = `
 .here{fill:#7aa5d6}
 .body{fill:#b8704d}
 .eye{fill:#141516}
-.kbd{fill:#45474b}
-.key{fill:#5c5f63}
 .z{fill:#6f7277}
 .track{fill:#2e3033}
 .fill{fill:#7aa5d6}
 .hot{fill:#d9822b}
 .pct{fill:#9a9da2}
+.check{fill:#7aa5d6}
+.screen{fill:#0f1011}
+.prompt{fill:#9a9da2}
+.paper{fill:#d4d6d9}
+.ink{fill:#686c72}
+.bubble{fill:#3a3c40}
+.kbd{fill:#45474b}
+.key{fill:#5c5f63}
+.block{fill:#5a6b80}
+.tool{fill:#9a9da2}
+.lens{stroke:#9a9da2}
+.handle{fill:#9a9da2}
 }
 .breathe{animation:breathe 4.5s ease-in-out infinite}
 .bob{animation:bob 2.6s ease-in-out infinite}
 .wave{transform-box:fill-box;transform-origin:50% 100%;animation:wave 1.8s ease-in-out infinite}
-.tap{animation:tap 1.2s ease-in-out infinite}
 .blink{transform-box:fill-box;transform-origin:50% 50%;animation:blink 6s linear infinite}
 .drift{animation:drift 4s ease-out infinite}
+.hop{animation:hop 3.2s ease-in-out infinite}
+.think{animation:think 12s linear infinite}
+.search{animation:search 12s linear infinite}
+.dot{animation:dot 1.5s ease-in-out infinite}
+.scan{animation:scan 3s ease-in-out infinite}
+.jump{animation:jump 0.9s ease-in-out infinite}
+.tap{animation:tap 1.2s ease-in-out infinite}
+.hammer{transform-box:fill-box;transform-origin:0% 100%;animation:hammer 0.8s ease-in-out infinite}
+.drop{animation:drop 2.4s ease-in infinite}
+.nod{transform-box:fill-box;transform-origin:50% 100%;animation:nod 5s ease-in-out infinite}
+.cursor{animation:cursor 1s steps(1) infinite}
+.line{animation:line 3s steps(1) infinite}
+.mini{animation:bob 1.6s ease-in-out infinite}
+.tick{animation:tick 4s steps(1) infinite}
+.armsDown{animation:armsDown 0.9s steps(1) infinite}
+.armsUp{animation:armsUp 0.9s steps(1) infinite}
 @keyframes breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(2px)}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
 @keyframes wave{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(14deg)}}
-@keyframes tap{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
 @keyframes blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(0.1)}}
+@keyframes hop{0%,70%,100%{transform:translateY(0)}80%{transform:translateY(-6px)}90%{transform:translateY(0)}}
+@keyframes think{0%,49.9%{opacity:1}50%,100%{opacity:0}}
+@keyframes search{0%,49.9%{opacity:0}50%,100%{opacity:1}}
+@keyframes dot{0%,100%{opacity:0.2}40%{opacity:1}}
+@keyframes scan{0%,100%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
+@keyframes jump{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes armsDown{0%{opacity:1}50%{opacity:0}}
+@keyframes armsUp{0%{opacity:0}50%{opacity:1}}
+@keyframes tap{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+@keyframes hammer{0%,100%{transform:rotate(-30deg)}50%{transform:rotate(10deg)}}
+@keyframes drop{0%{transform:translateY(-18px);opacity:0}20%{opacity:1}45%,100%{transform:translateY(0);opacity:1}}
+@keyframes nod{0%,60%,100%{transform:rotate(0)}75%{transform:rotate(-4deg)}}
+@keyframes cursor{0%{opacity:1}50%{opacity:0}}
+@keyframes line{0%{opacity:0}30%,100%{opacity:1}}
+@keyframes tick{0%{opacity:0}25%,100%{opacity:1}}
 @keyframes drift{0%{transform:translate(0,0);opacity:0}30%{opacity:1}100%{transform:translate(6px,-14px);opacity:0}}
 `
 
-const LABEL: Record<Status, string> = { waiting: '返事待ち', working: '作業中', idle: '待機' }
+const LABEL: Record<Status, string> = { waiting: '返事待ち', working: '作業中', idle: '完了' }
+
+const DOING: Record<Activity, string> = {
+  think: '考え中',
+  search: '調べ中',
+  implement: '実装中',
+  run: 'コマンド実行中',
+  build: '構築中',
+  test: 'テスト中',
+  delegate: '手分け中',
+  plan: '計画中',
+}
 
 // SVG に入れても壊れないように、名前の記号を置き換える
 export function escapeText(text: string): string {
@@ -112,13 +166,33 @@ export function formatWaited(minutes: number): string {
   return `${Math.floor(minutes / 60)}時間`
 }
 
-// 返事待ち：起きて手を振り、体の左に「！」とその下に待たせている時間
-function waiting(offset: number, waited: number | undefined): string {
-  const time = waited === undefined ? '' : `<text class="wait" x="-16" y="42">${formatWaited(waited)}</text>`
+// 状態を知らせる記号は Material Design のアイコン（Material Icons、Apache License 2.0）を使い、
+// どの姿でも体の左の同じ位置に出す。パスは 24×24 の座標
+const ICONS = {
+  check: '<path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>',
+  priority: '<circle cx="12" cy="19" r="2"/><path d="M10 3h4v12h-4z"/>',
+  question:
+    '<path d="M11.07 12.85c.77-1.39 2.25-2.21 3.11-3.44.91-1.29.4-3.7-2.18-3.7-1.69 0-2.52 1.28-2.87 2.34L6.54 6.96C7.25 4.83 9.18 3 11.99 3c2.35 0 3.96 1.07 4.78 2.41.7 1.15 1.11 3.3.03 4.9-1.2 1.77-2.35 2.31-2.97 3.45-.25.46-.35.76-.35 2.24h-2.89c-.01-.78-.13-2.05.48-3.15zM14 20c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2z"/>',
+} as const
+
+// 記号の中心の位置と大きさ（24 の座標を何倍にするか）
+const ICON_X = -16
+const ICON_Y = 14
+const ICON_SCALE = 1.25
+
+function icon(className: string, name: keyof typeof ICONS): string {
+  const half = 12 * ICON_SCALE
+
+  return `<g class="${className}" transform="translate(${ICON_X - half},${ICON_Y - half}) scale(${ICON_SCALE})">${ICONS[name]}</g>`
+}
+
+// 返事待ち：起きて手を振り、体の左に記号（質問への答えを待っているなら「？」、承認などなら「！」）とその下に待たせている時間
+function waiting(offset: number, waited: number | undefined, question: boolean): string {
+  const time = waited === undefined ? '' : `<text class="wait" x="${ICON_X}" y="44">${formatWaited(waited)}</text>`
 
   return [
     `<g class="bob" ${delay(offset)}>`,
-    '<text class="mark" x="-16" y="24">！</text>',
+    icon('mark', question ? 'question' : 'priority'),
     time,
     body(),
     openEyes(offset),
@@ -128,8 +202,39 @@ function waiting(offset: number, waited: number | undefined): string {
   ].join('')
 }
 
-// 作業中：キーボードを静かに打つ
-function working(offset: number): string {
+// 考える：片手をあごに当てて上を見る。右上の吹き出しの「…」が順に点滅する
+function thinking(offset: number): string {
+  return [
+    body(),
+    '<rect class="eye" x="23" y="8" width="9" height="9"/>',
+    '<rect class="eye" x="53" y="8" width="9" height="9"/>',
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    '<rect class="body" x="70" y="16" width="8" height="16"/>',
+    '<rect class="bubble" x="76" y="-4" width="4" height="4"/>',
+    '<rect class="bubble" x="80" y="-16" width="24" height="12" rx="4"/>',
+    ...[0, 1, 2].map(i => `<rect class="eye dot" x="${84 + i * 6}" y="-12" width="3" height="3" ${delay(offset + 1.5 - i * 0.3)}/>`),
+  ].join('')
+}
+
+// 調べる：虫めがねを持って左右を見回す
+function searching(offset: number): string {
+  return [
+    body(),
+    `<g class="scan" ${delay(offset)}>`,
+    '<rect class="eye" x="20" y="10" width="10" height="10"/>',
+    '<rect class="eye" x="50" y="10" width="10" height="10"/>',
+    '</g>',
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    `<g class="scan" ${delay(offset)}>`,
+    '<rect class="body" x="70" y="20" width="10" height="10"/>',
+    '<rect class="handle" x="78" y="12" width="4" height="10"/>',
+    '<circle class="lens" cx="82" cy="4" r="8"/>',
+    '</g>',
+  ].join('')
+}
+
+// 実装する：キーボードを打つ
+function implementing(offset: number): string {
   return [
     body(),
     openEyes(offset),
@@ -143,7 +248,142 @@ function working(offset: number): string {
   ].join('')
 }
 
-// 待機：目を閉じて眠り、ゆっくり呼吸する
+// 構築する（ビルドのコマンド）：横にブロックを積み、金づちでとんとん打つ。いちばん上のブロックが落ちてくる
+function building(offset: number): string {
+  return [
+    body(),
+    '<rect class="eye" x="24" y="10" width="10" height="10"/>',
+    '<rect class="eye" x="54" y="10" width="10" height="10"/>',
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    '<rect class="block" x="82" y="44" width="16" height="11"/>',
+    '<rect class="block" x="82" y="32" width="16" height="11"/>',
+    `<rect class="block drop" x="82" y="20" width="16" height="11" ${delay(offset)}/>`,
+    `<g class="hammer" ${delay(offset)}>`,
+    '<rect class="body" x="70" y="18" width="10" height="10"/>',
+    '<rect class="tool" x="78" y="6" width="3" height="16"/>',
+    '<rect class="tool" x="74" y="2" width="12" height="6"/>',
+    '</g>',
+  ].join('')
+}
+
+// テストを走らせる：両手を上げ下げしながら跳ぶ（運動）
+function testing(offset: number): string {
+  return [
+    `<g class="jump" ${delay(offset)}>`,
+    body(),
+    openEyes(offset),
+    `<g class="armsDown" ${delay(offset)}><rect class="body" x="0" y="20" width="10" height="10"/><rect class="body" x="70" y="20" width="10" height="10"/></g>`,
+    `<g class="armsUp" ${delay(offset)}><rect class="body" x="0" y="-8" width="10" height="20"/><rect class="body" x="70" y="-8" width="10" height="20"/></g>`,
+    '</g>',
+  ].join('')
+}
+
+// コマンド実行：右の小さなターミナルを見る。出力の行が順に出て、カーソルが点滅する
+function running(offset: number): string {
+  return [
+    body(),
+    '<rect class="eye" x="24" y="10" width="10" height="10"/>',
+    '<rect class="eye" x="54" y="10" width="10" height="10"/>',
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    '<rect class="body" x="70" y="24" width="10" height="8"/>',
+    '<rect class="screen" x="80" y="4" width="26" height="28" rx="2"/>',
+    '<rect class="prompt" x="83" y="8" width="3" height="3"/><rect class="prompt" x="86" y="11" width="3" height="3"/><rect class="prompt" x="83" y="14" width="3" height="3"/>',
+    `<rect class="prompt line" x="91" y="11" width="12" height="2" ${delay(offset)}/>`,
+    `<rect class="prompt line" x="83" y="19" width="18" height="2" ${delay(offset + 1)}/>`,
+    `<rect class="prompt cursor" x="83" y="25" width="6" height="3" ${delay(offset)}/>`,
+  ].join('')
+}
+
+// 小さな Clawd（手分けして働く仲間）
+function mini(x: number, offset: number): string {
+  return [
+    `<g transform="translate(${x},37) scale(0.3)"><g class="mini" ${delay(offset)}>`,
+    body(),
+    '<rect class="eye" x="20" y="10" width="10" height="10"/><rect class="eye" x="50" y="10" width="10" height="10"/>',
+    '</g></g>',
+  ].join('')
+}
+
+// 手分けする：小さな Clawd たちに手を振って指示を出す
+function delegating(offset: number): string {
+  return [
+    body(),
+    openEyes(offset),
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    `<rect class="body wave" x="70" y="0" width="10" height="20" ${delay(offset)}/>`,
+    mini(-30, offset),
+    mini(84, offset + 0.8),
+  ].join('')
+}
+
+// 計画する：クリップボードを持ち、チェックが順に付いていく
+function planning(offset: number): string {
+  const rows = [10, 18, 26].map((y, i) =>
+    [
+      `<rect class="ink" x="87" y="${y + 2}" width="7" height="2"/>`,
+      `<g class="check tick" transform="translate(77,${y - 1}) scale(0.32)" ${delay(offset + 4 - i * 1.2)}>${ICONS.check}</g>`,
+    ].join(''),
+  )
+
+  return [
+    body(),
+    '<rect class="eye" x="24" y="12" width="10" height="10"/>',
+    '<rect class="eye" x="54" y="12" width="10" height="10"/>',
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    '<rect class="ink" x="73" y="4" width="26" height="32" rx="2"/>',
+    '<rect class="paper" x="75" y="7" width="22" height="27"/>',
+    '<rect class="screen" x="82" y="2" width="8" height="4"/>',
+    ...rows,
+    '<rect class="body" x="68" y="26" width="10" height="8"/>',
+  ].join('')
+}
+
+// 作業中：今していることの姿。分からない（古い版の記録）ときは「考える」と「調べる」を6秒ずつ交互にする
+function working(offset: number, activity: Activity | undefined): string {
+  switch (activity) {
+    case 'think':
+      return thinking(offset)
+    case 'search':
+      return searching(offset)
+    case 'implement':
+      return implementing(offset)
+    case 'run':
+      return running(offset)
+    case 'build':
+      return building(offset)
+    case 'delegate':
+      return delegating(offset)
+    case 'plan':
+      return planning(offset)
+    case 'test':
+      return testing(offset)
+    default:
+      return [
+        `<g class="think" ${delay(offset)}>${thinking(offset)}</g>`,
+        `<g class="search" ${delay(offset)}>${searching(offset)}</g>`,
+      ].join('')
+  }
+}
+
+// 眠い：まぶたが半分下がり、ときどきこっくりする
+function sleepy(offset: number): string {
+  return [
+    `<g class="nod" ${delay(offset)}>`,
+    body(),
+    '<rect class="eye" x="20" y="15" width="10" height="5"/>',
+    '<rect class="eye" x="50" y="15" width="10" height="5"/>',
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    '<rect class="body" x="70" y="20" width="10" height="10"/>',
+    '</g>',
+  ].join('')
+}
+
+// 開いて見ていない完了のセッションは、眠いときや眠っているあいだも左に「✓」を出しておく
+function unseenMark(): string {
+  return icon('check', 'check')
+}
+
+// 眠る：目を閉じてゆっくり呼吸する（処理が終わって長く動きがないときと、ほかにだれもいないときの1匹）
 function idle(offset: number): string {
   return [
     `<g class="breathe" ${delay(offset)}>`,
@@ -157,16 +397,62 @@ function idle(offset: number): string {
   ].join('')
 }
 
-function character(status: Status, offset: number, waited?: number): string {
+// にっこり閉じた目（「^」の形）
+function smileEyes(): string {
+  return [20, 50]
+    .map(x => `<rect class="eye" x="${x}" y="15" width="3" height="4"/><rect class="eye" x="${x + 3}" y="11" width="4" height="4"/><rect class="eye" x="${x + 7}" y="15" width="3" height="4"/>`)
+    .join('')
+}
+
+// 完了：にっこりして両手を上げ、ときどき小さく跳ねる。左に青い「✓」
+function done(offset: number): string {
+  return [
+    `<g class="hop" ${delay(offset)}>`,
+    body(),
+    smileEyes(),
+    '<rect class="body" x="0" y="0" width="10" height="20"/>',
+    '<rect class="body" x="70" y="0" width="10" height="20"/>',
+    '</g>',
+    icon('check', 'check'),
+  ].join('')
+}
+
+// 普段の表情：目を開けて手を下ろし、ゆっくり呼吸する（完了したあと、開いて見たセッション）
+function rest(offset: number): string {
+  return [
+    `<g class="breathe" ${delay(offset)}>`,
+    body(),
+    openEyes(offset),
+    '<rect class="body" x="0" y="20" width="10" height="10"/>',
+    '<rect class="body" x="70" y="20" width="10" height="10"/>',
+    '</g>',
+  ].join('')
+}
+
+function character(status: Status, offset: number, waited?: number, isPlaceholder = false, seen = false, idleFor = 0, activity?: Activity, question = false): string {
   if (status === 'waiting') {
-    return waiting(offset, waited)
+    return waiting(offset, waited, question)
   }
 
   if (status === 'working') {
-    return working(offset)
+    return working(offset, activity)
   }
 
-  return idle(offset)
+  // ほかにだれもいないときの名前なしの1匹だけは眠らせる
+  if (isPlaceholder) {
+    return idle(offset)
+  }
+
+  // 処理が終わってから動きがないと、眠くなり、さらにたつと眠る
+  if (idleFor >= SLEEP_AFTER) {
+    return idle(offset) + (seen ? '' : unseenMark())
+  }
+
+  if (idleFor >= SLEEPY_AFTER) {
+    return sleepy(offset) + (seen ? '' : unseenMark())
+  }
+
+  return seen ? rest(offset) : done(offset)
 }
 
 // コンテキストがこれ以上たまったら、バーをオレンジにする
@@ -197,38 +483,96 @@ function slot(peer: Peer | null, x: number, y: number, offset: number, status: S
         ? `<text class="name here" x="40" y="85">${label}</text>${contextBar(peer.context)}<text class="name" x="40" y="115">このセッション</text>`
         : `<text class="name" x="40" y="85">${label}</text>${contextBar(peer.context)}`
 
-  return `<g transform="translate(${x},${y})">${character(status, offset, peer?.waited)}${name}</g>`
+  return `<g transform="translate(${x},${y})">${character(status, offset, peer?.waited, peer === null, peer?.seen === true, peer?.idle ?? 0, peer?.activity, peer?.question === true)}${name}</g>`
 }
 
-// このセッションを置く、画面左側の位置（左端から少し内側）
-const SELF_X = 140
+// 帯に描く Clawd の倍率（背景に描いていたときの大きさが 1）。数が増えても大きさは変えない
+export const BAND_SCALE = 0.75
 
-// 背景の SVG を作る。ほかのセッションは画面右の余白に縦一列で上から並べ、
-// このセッションは画面左に置く。どちらもないときは、名前なしの1匹を右で眠らせる
-export function buildScene(view: View): string {
-  const peers = view.shown
-  const mine = view.self
-  const right = peers.map((peer, i) => slot(peer, COLUMN_X, TOP + i * ROW, i * 0.7, peer.status))
-  const moreY = TOP + peers.length * ROW + 5
-  const more = view.extra > 0 ? `<text class="more" x="${COLUMN_X + 40}" y="${moreY}">+${view.extra}</text>` : ''
+// 1匹の中心（体の真ん中）と、「！」や「z」まで含めた左右のはみ出し（倍率をかける前）
+const CENTER = 40
+const REACH = 70
 
-  if (mine === undefined && peers.length === 0) {
-    right.push(slot(null, COLUMN_X, TOP, 0, 'idle'))
+// 1匹が帯の中で取る幅と、隣とのすきまの最小（画面のピクセルで）
+const WIDTH = Math.round(2 * REACH * BAND_SCALE)
+const MIN_GAP = 10
+
+// 「+N」が取る幅
+const MORE = 40
+
+// 帯の高さ。上はアニメーションの「z」や揺れがはみ出す分、下は名前の2行目の分
+const TOP_PAD = 20
+const BAND_HEIGHT = Math.round((TOP_PAD + 125) * BAND_SCALE)
+
+// count 匹（入りきらない分があれば「+N」も1つとして）並べるのに要る帯の最小の幅。
+// total は並べたい数、extra は最初から「+N」にまわっている数
+export function bandLayouts(total: number, extra: number): { count: number; min: number }[] {
+  const layouts: { count: number; min: number }[] = []
+
+  for (let count = 1; count <= total; count++) {
+    const more = count < total || extra > 0 ? 1 : 0
+    layouts.push({ count, min: count * WIDTH + more * MORE + (count + more + 1) * MIN_GAP })
   }
 
-  const left = mine === undefined ? '' : slot(mine, SELF_X, TOP, 0.3, mine.status, true)
+  return layouts
+}
 
+function clawd(inner: string): string {
+  const dx = WIDTH / 2 - CENTER * BAND_SCALE
+
+  return `<g transform="translate(${dx},${TOP_PAD * BAND_SCALE}) scale(${BAND_SCALE})">${inner}</g>`
+}
+
+function moreText(hidden: number): string {
+  return `<text class="more" x="${MORE / 2}" y="${Math.round((TOP_PAD + 35) * BAND_SCALE)}">+${hidden}</text>`
+}
+
+function piece(width: number, inner: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BAND_HEIGHT}" overflow="visible"><style>${STYLE}</style>${inner}</svg>`
+}
+
+// 帯に並べる1つ分：Clawd 1匹か「+N」。key はアプリが描き直しのときに見分けるための名前
+export type BandPart = { key: string; svg: string; width: number; alt: string }
+
+// 入力欄の上の帯に並べるものを作る。左からこのセッション、ほかのセッションを
+// 返事待ち → 作業中 → 完了の順に並べる。空いた幅をすきまに均等に分けるのはアプリの
+// レイアウト（space-evenly）に任せ、ここでは帯の幅 width（ピクセル）に何匹入るかだけ決める。
+// すきまが MIN_GAP を切るほど多ければ、入りきらない分を大きさを変えずに右端の「+N」にまわす。
+// どちらもないときは、名前なしの1匹を眠らせる
+export function buildBand(view: View, width: number): { parts: BandPart[]; height: number } {
+  const items: BandPart[] = []
+  const mine = view.self
+
+  if (mine !== undefined) {
+    items.push({ key: `me-${mine.id}`, svg: piece(WIDTH, clawd(slot(mine, 0, 0, 0.3, mine.status, true))), width: WIDTH, alt: `このセッション：${describe(mine)}` })
+  }
+
+  view.shown.forEach((peer, i) => {
+    items.push({ key: peer.id, svg: piece(WIDTH, clawd(slot(peer, 0, 0, i * 0.7, peer.status))), width: WIDTH, alt: describe(peer) })
+  })
+
+  if (items.length === 0) {
+    items.push({ key: 'nobody', svg: piece(WIDTH, clawd(slot(null, 0, 0, 0, 'idle'))), width: WIDTH, alt: 'ほかのセッションはありません' })
+  }
+
+  const fits = bandLayouts(items.length, view.extra).filter(layout => layout.min <= width)
+  const count = fits.at(-1)?.count ?? 1
+  const hidden = items.length - count + view.extra
+  const parts = items.slice(0, count)
+
+  if (hidden > 0) {
+    parts.push({ key: 'more', svg: piece(MORE, moreText(hidden)), width: MORE, alt: `ほか${hidden}件` })
+  }
+
+  return { parts, height: BAND_HEIGHT }
+}
+
+// 背景の SVG を作る。キャラクターは帯に移したので、テーマの地の色だけを塗る
+export function buildScene(): string {
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">',
     `<style>${STYLE}</style>`,
     '<rect class="bg" x="0" y="0" width="100%" height="100%"/>',
-    '<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMaxYMin meet">',
-    more,
-    ...right,
-    '</svg>',
-    '<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMinYMin meet">',
-    left,
-    '</svg>',
     '</svg>',
   ].join('')
 }
@@ -237,7 +581,9 @@ function describe(peer: Peer): string {
   const waited = peer.waited === undefined ? '' : ` ${formatWaited(peer.waited)}`
   const context = peer.context === undefined ? '' : `（コンテキスト${Math.round(peer.context)}%）`
 
-  return `${peer.name}：${LABEL[peer.status]}${waited}${context}`
+  const doing = peer.activity !== undefined ? `（${DOING[peer.activity]}）` : peer.question === true ? '（質問中）' : ''
+
+  return `${peer.name}：${LABEL[peer.status]}${doing}${waited}${context}`
 }
 
 // 画面を読めない人のための説明
